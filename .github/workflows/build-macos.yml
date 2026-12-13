@@ -1,0 +1,58 @@
+name: Build macOS App
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build Swift Release Binary
+        run: swift build -c release
+
+      - name: Package PrivateShare.app
+        run: |
+          mkdir -p PrivateShare.app/Contents/MacOS
+          cp .build/release/PrivateShare PrivateShare.app/Contents/MacOS/PrivateShare
+          cat << 'PLIST' > PrivateShare.app/Contents/Info.plist
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleExecutable</key>
+            <string>PrivateShare</string>
+            <key>CFBundleIdentifier</key>
+            <string>com.example.privateshare.macos</string>
+            <key>CFBundleName</key>
+            <string>PrivateShare</string>
+            <key>CFBundlePackageType</key>
+            <string>APPL</string>
+            <key>CFBundleShortVersionString</key>
+            <string>1.0.0</string>
+            <key>CFBundleVersion</key>
+            <string>1</string>
+            <key>LSMinimumSystemVersion</key>
+            <string>13.0</string>
+            <key>NSHighResolutionCapable</key>
+            <true/>
+            <key>NSLocalNetworkUsageDescription</key>
+            <string>PrivateShare discovers nearby Android and Mac devices on your local network to transfer files directly.</string>
+            <key>NSBonjourServices</key>
+            <array>
+              <string>_easyshare._tcp</string>
+            </array>
+          </dict>
+          </plist>
+          PLIST
+          codesign --force --deep --sign - PrivateShare.app
+          zip -r PrivateShare-macOS.zip PrivateShare.app
+
+      - name: Upload macOS App Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PrivateShare-macOS
+          path: PrivateShare-macOS.zip
