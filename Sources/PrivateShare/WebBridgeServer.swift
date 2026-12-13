@@ -502,12 +502,13 @@ private final class WebSocketByteReader {
             }
 
             var payload = try readSocketExact(Int(payloadLen))
-            if masked {
+            let count = payload.count
+            if masked && count > 0 {
                 payload.withUnsafeMutableBytes { pBuf in
                     maskKey.withUnsafeBytes { mBuf in
                         guard let p = pBuf.bindMemory(to: UInt8.self).baseAddress,
                               let m = mBuf.bindMemory(to: UInt8.self).baseAddress else { return }
-                        for i in 0..<payload.count {
+                        for i in 0..<count {
                             p[i] ^= m[i & 3]
                         }
                     }
