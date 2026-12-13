@@ -223,7 +223,7 @@ final class TransferManager: ObservableObject {
         }
     }
 
-    private static func performTcpSend(
+    nonisolated private static func performTcpSend(
         host: String,
         port: UInt16,
         urls: [URL],
@@ -399,7 +399,7 @@ final class TransferManager: ObservableObject {
         }
     }
 
-    private static func receiveExact(connection: NWConnection, length: Int) async throws -> Data {
+    nonisolated private static func receiveExact(connection: NWConnection, length: Int) async throws -> Data {
         if length == 0 { return Data() }
         var buffer = Data()
         buffer.reserveCapacity(length)
@@ -424,7 +424,7 @@ final class TransferManager: ObservableObject {
         return buffer
     }
 
-    private static func writeAll(fd: Int32, data: Data) throws {
+    nonisolated private static func writeAll(fd: Int32, data: Data) throws {
         try data.withUnsafeBytes { rawBuf in
             guard let base = rawBuf.baseAddress else { return }
             var offset = 0
@@ -438,7 +438,7 @@ final class TransferManager: ObservableObject {
         }
     }
 
-    private static func uniqueDestinationURL(in dir: URL, preferredName: String) -> URL {
+    nonisolated private static func uniqueDestinationURL(in dir: URL, preferredName: String) -> URL {
         var candidate = dir.appendingPathComponent(preferredName)
         let stem = (preferredName as NSString).deletingPathExtension
         let ext = (preferredName as NSString).pathExtension
