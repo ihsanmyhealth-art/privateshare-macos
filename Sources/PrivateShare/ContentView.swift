@@ -6,6 +6,7 @@ struct ContentView: View {
     @State private var queuedFiles: [URL] = []
     @State private var manualHostIP: String = ""
     @State private var isDropTargeted = false
+    @State private var webQrMode = false
 
     var body: some View {
         HStack(spacing: 0) {
@@ -31,8 +32,18 @@ struct ContentView: View {
                     .labelsHidden()
                 }
 
+                Picker("QR Type", selection: $webQrMode) {
+                    Text("App QR (Android)").tag(false)
+                    Text("Web Browser QR").tag(true)
+                }
+                .pickerStyle(.segmented)
+
+                let qrString = webQrMode
+                    ? "http://\(manager.selectedIP):\(WebBridgeServer.webPort)"
+                    : NetworkHelpers.qrPayload(host: manager.selectedIP)
+
                 if !manager.selectedIP.isEmpty,
-                   let qr = NetworkHelpers.generateQRCode(from: NetworkHelpers.qrPayload(host: manager.selectedIP)) {
+                   let qr = NetworkHelpers.generateQRCode(from: qrString) {
                     VStack(spacing: 8) {
                         Image(nsImage: qr)
                             .interpolation(.none)
@@ -42,11 +53,13 @@ struct ContentView: View {
                             .background(Color.white)
                             .cornerRadius(12)
 
-                        Text("Scan in Android PrivateShare")
+                        Text(webQrMode ? "Scan with iPhone / Browser Camera" : "Scan in Android PrivateShare")
                             .font(.caption)
                             .foregroundStyle(.secondary)
 
-                        Text("\(manager.selectedIP):\(NetworkHelpers.transferPort)")
+                        Text(webQrMode
+                             ? "http://\(manager.selectedIP):\(WebBridgeServer.webPort)"
+                             : "\(manager.selectedIP):\(NetworkHelpers.transferPort)")
                             .font(.system(.caption, design: .monospaced))
                             .foregroundStyle(.secondary)
                     }
@@ -243,7 +256,10 @@ struct ContentView: View {
             .padding(16)
             .frame(minWidth: 430, maxWidth: .infinity, maxHeight: .infinity)
         }
-        .frame(minWidth: 720, minHeight: 480)
+        .frame(minWidth: 720, minHeight: 510)
+        .onChange(of: queuedFiles) { newFiles in
+            manager.updateStagedFiles(newFiles)
+        }
     }
 
     private func pickFiles() {

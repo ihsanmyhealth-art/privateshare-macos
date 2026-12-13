@@ -15,9 +15,11 @@ final class TransferManager: ObservableObject {
     private var listener: NWListener?
     private var browser: NWBrowser?
     private var peerMap: [String: DiscoveredPeer] = [:]
+    private let webBridge = WebBridgeServer()
 
     init() {
         refreshNetworkInfo()
+        setupWebBridgeCallbacks()
         startReceiver()
         startDiscovery()
     }
@@ -71,14 +73,65 @@ final class TransferManager: ObservableObject {
 
             newListener.start(queue: DispatchQueue.global(qos: .userInitiated))
             listener = newListener
+            webBridge.start(port: WebBridgeServer.webPort)
         } catch {
             statusMessage = "Failed to bind port \(NetworkHelpers.transferPort): \(error.localizedDescription)"
+        }
+    }
+
+
+    func updateStagedFiles(_ urls: [URL]) {
+        webBridge.stagedFiles = urls
+    }
+
+    private func setupWebBridgeCallbacks() {
+        webBridge.onIncomingFileStart = { [weak self] fileName, fileSize, remoteLabel in
+            await MainActor.run {
+                let rec = TransferRecord(
+                    fileName: fileName,
+                    sizeBytes: fileSize,
+                    direction: .received,
+                    status: .transferring,
+                    progress: 0,
+                    peerName: remoteLabel
+                )
+                self?.records.insert(rec, at: 0)
+                self?.statusMessage = "Web receiving \(fileName)..."
+                return rec.id
+            }
+        }
+        webBridge.onIncomingFileProgress = { [weak self] recId, frac in
+            await MainActor.run {
+                if let pos = self?.records.firstIndex(where: { $0.id == recId }) {
+                    self?.records[pos].progress = frac
+                }
+            }
+        }
+        webBridge.onIncomingFileCompleted = { [weak self] recId, safeName, savedPath in
+            await MainActor.run {
+                if let pos = self?.records.firstIndex(where: { $0.id == recId }) {
+                    self?.records[pos].progress = 1.0
+                    self?.records[pos].status = .completed
+                    self?.records[pos].savedPath = savedPath
+                }
+                self?.statusMessage = "Web saved \(safeName) to Downloads/PrivateShare"
+            }
+        }
+        webBridge.onIncomingFileFailed = { [weak self] recId, err in
+            await MainActor.run {
+                if let pos = self?.records.firstIndex(where: { $0.id == recId }) {
+                    self?.records[pos].status = .failed
+                    self?.records[pos].errorMessage = err
+                }
+                self?.statusMessage = "Web receive error: \(err)"
+            }
         }
     }
 
     func stopReceiver() {
         listener?.cancel()
         listener = nil
+        webBridge.stop()
         isListening = false
     }
 
